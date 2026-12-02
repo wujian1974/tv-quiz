@@ -33,6 +33,18 @@ public class AdbKeeper extends BroadcastReceiver {
     @Override
     public void onReceive(Context c, Intent i) {
         String act = (i == null) ? "" : String.valueOf(i.getAction());
+        if (i != null) ensureWatchdog(c);   // 任何广播都顺手把常驻看门狗拉起来
+        handle(c, act, i);
+    }
+
+    /**
+     * 广播与看门狗共用的处理入口。
+     *
+     * 抽出来是因为 WatchdogService 常驻后能动态收到 SCREEN_ON，它需要走和
+     * 静态广播完全一样的流程（修 ADB、补无障碍、锁 auto_switch、上锁弹密码页），
+     * 不能再复制一份逻辑。
+     */
+    public static void handle(Context c, String act, Intent i) {
         log(c, "onReceive action=" + act);
         // 门禁已搬到电视端本地无障碍服务 GateService。开机后必须确保它仍被启用，
         // 否则开机阶段 ADB 断线时就没门禁了。和 ADB 开关一样，分多次触发补写，
@@ -92,11 +104,34 @@ public class AdbKeeper extends BroadcastReceiver {
         ensureGateAccessibility(c);
         ensureAutoSwitchOff(c);   // 待机唤醒走 kick 路径，这里也要锁 auto_switch
         checkAndFix(c, "quiz-start");
+        ensureWatchdog(c);        // 每次被触发都确认看门狗还活着
         // 开机后 Aerial 桌面守护会重新注册无障碍服务，可能把门禁从列表里挤掉。
         // 20/60 秒再补写两次，覆盖这个窗口；链式 300 秒继续兜底。
         schedule(c, 20);
         schedule(c, 60);
         schedule(c, 300);
+    }
+
+    /**
+     * 确保常驻看门狗在线。
+     *
+     * 小米电视遥控器「关机」是深度待机，系统不发 BOOT_COMPLETED，静态注册的
+     * SCREEN_ON 在 Android 8+ 也收不到，进程只能靠 AlarmManager 闹钟拉起——
+     * 实测开机后 24~61 秒才醒，这段时间门禁和 ADB 全是空白。看门狗用前台服务
+     * 常驻，再动态注册 SCREEN_ON，亮屏 1~3 秒就能响应。
+     * Android 8+ 后台起服务必须走 startForegroundService，否则抛异常。
+     */
+    public static void ensureWatchdog(Context c) {
+        try {
+            Intent it = new Intent(c, WatchdogService.class);
+            if (android.os.Build.VERSION.SDK_INT >= 26) {
+                c.startForegroundService(it);
+            } else {
+                c.startService(it);
+            }
+        } catch (Throwable e) {
+            log(c, "启动看门狗失败: " + e);
+        }
     }
 
     public static void checkAndFix(Context c, String why) {
