@@ -45,6 +45,9 @@ public class GateService extends AccessibilityService {
     private long lastPopup = 0L;
     private long lastLockPopup = 0L;   // 密码页冷却，避免每 tick 重启密码页
     private boolean quizOnScreen = false;
+    // 屏幕是否亮着。用于抓「熄屏 → 亮屏」：小米电视遥控器关机其实是待机，
+    // 系统既不重启也不发 BOOT_COMPLETED，只能靠这个把密码锁补回来。
+    private boolean lastInteractive = true;
     private int ticks = 0;
     // 开机自愈状态
     private long bootWindowStart = 0L;
@@ -88,11 +91,26 @@ public class GateService extends AccessibilityService {
         SharedPreferences sp0 = getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         long uptime = android.os.SystemClock.elapsedRealtime();
         long lastUptime = sp0.getLong("gate_last_uptime", -1L);
+        long lastTickMs = sp0.getLong("gate_last_tick_ms", 0L);
         // 只有「uptime 比上次记录还小」才断定重启过（计数器归零重来）。
         // 不能再用「uptime < 10 分钟」这种粗判：那会把刚开机 10 分钟内一次正常的
         // 服务重连误当成新开机，又把用户刚输对的密码清掉。
         boolean realBoot = lastUptime < 0L || uptime < lastUptime;
-        sp0.edit().putLong("gate_last_uptime", uptime).apply();
+        // 补充判断（2026-12-02 实测踩坑）：小米电视遥控器按「关机」其实是待机，
+        // uptime 不归零、BOOT_COMPLETED 也不发，于是 pw_unlocked 跨待机保留，
+        // 开机进云视听直接放行、连密码页都不弹。tick 每 3 秒一次，服务若中断
+        // 超过 60 秒说明中间经历过待机或进程被回收，一律按新会话重新上锁。
+        long gapMs = lastTickMs > 0L ? uptime - lastTickMs : 0L;
+        if (!realBoot && lastTickMs > 0L && gapMs > 60_000L) {
+            realBoot = true;
+            Log.i(TAG, "门禁服务中断 " + (gapMs / 1000) + " 秒（待机/进程被回收），按新会话处理");
+        }
+        sp0.edit().putLong("gate_last_uptime", uptime)
+                .putLong("gate_last_tick_ms", uptime).apply();
+        // 初始化屏幕状态，避免刚连上就误判成「刚亮屏」而多弹一次锁
+        android.os.PowerManager pm0 =
+                (android.os.PowerManager) getSystemService(Context.POWER_SERVICE);
+        lastInteractive = pm0 == null || pm0.isInteractive();
         if (realBoot) {
             sp0.edit().putBoolean("gate_ok", false)
                     .putBoolean("pw_unlocked", false).apply();   // 开机/唤醒后密码锁重新上锁
@@ -115,7 +133,6 @@ public class GateService extends AccessibilityService {
         otherFront = "";
         otherFrontTicks = 0;
         awaySince = 0L;
-        Log.i(TAG, "已清除跨会话门禁状态，下次进云视听需重新答进门题");
         Log.i(TAG, "开机回桌面看护窗口开启 " + (BOOT_HOME_WINDOW_MS / 1000) + "s");
 
         handler.post(ticker);
@@ -166,6 +183,32 @@ public class GateService extends AccessibilityService {
     private void onTick() {
         long now = System.currentTimeMillis();
         ticks++;
+        // 亮屏检测：抓「熄屏 → 亮屏」，也就是开机或遥控器待机唤醒。
+        // 小米电视按「关机」只是待机：系统不重启、uptime 不归零、BOOT_COMPLETED
+        // 也不发。2026-12-02 实测就是因此漏锁——pw_unlocked 跨待机保留着 true，
+        // 重新开机进云视听直接被放行。这里一旦看到屏幕重新亮起就清状态并弹密码页，
+        // 不管系统走的是哪条路径。播放中不会熄屏，所以不会误打断看片。
+        android.os.PowerManager pm =
+                (android.os.PowerManager) getSystemService(Context.POWER_SERVICE);
+        boolean lit = pm == null || pm.isInteractive();
+        if (lit && !lastInteractive) {
+            getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                    .putBoolean("pw_unlocked", false)
+                    .putBoolean("gate_ok", false).apply();
+            currentFront = "";
+            lastSeenBili = 0L;
+            lastPopup = 0L;
+            lastLockPopup = 0L;
+            Log.i(TAG, "检测到亮屏（开机/待机唤醒），已重新上锁");
+            popupLock();
+        }
+        lastInteractive = lit;
+        // 记一笔心跳，供服务重连时判断中间有没有断过（见 onServiceConnected）
+        if (ticks % 4 == 0) {
+            getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                    .putLong("gate_last_tick_ms", android.os.SystemClock.elapsedRealtime())
+                    .apply();
+        }
         String front = frontPkg();
         if (ticks % 2 == 0) {
             Log.i(TAG, "tick front=" + front + " cur=" + currentFront
