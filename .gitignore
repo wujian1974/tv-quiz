@@ -12,6 +12,8 @@
 !LICENSE
 !config.example.json
 !2026-12-02_晚验收_门禁全链路打通.md
+!2026-12-02_待机唤醒漏锁修复与复验.md
+!2026-12-02_看门狗保活实测结论.md
 
 # 题库与预览
 !questions.json
