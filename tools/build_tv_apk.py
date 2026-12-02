@@ -35,7 +35,7 @@ ENV["PATH"] = str(JDK / "bin") + os.pathsep + ENV.get("PATH", "")
 
 MANIFEST = '''<?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="com.wb.tvquiz" android:versionCode="5" android:versionName="1.4">
+    package="com.wb.tvquiz" android:versionCode="8" android:versionName="1.7">
   <uses-sdk android:minSdkVersion="23" android:targetSdkVersion="34" />
   <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
   <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" />
@@ -747,9 +747,12 @@ public class GateService extends AccessibilityService {
     // 拉到 InputsPlayerActivity 全屏），用户又没主动打开任何应用，就按 HOME 让 Aerial
     // 接管。看片时前台是云视听/BT/直播的包，不等于 PKG_MITV_HOME，永不触发。
     private static final long BOOT_HOME_WINDOW_MS = 6 * 60 * 1000L;  // 仅服务重连后 6 分钟内看护
-    private static final long STUCK_MS = 20000L;                      // 连续停留 20 秒才算卡住
-    private static final long HOME_COOLDOWN_MS = 15000L;             // 两次 HOME 间隔
-    private static final int MAX_BOOT_HOME = 3;                       // 最多按 3 次，防死循环
+    // 2026-12-02 调快：开机时打开（桌面自启）让进程 12 秒就起来，没必要再等 20 秒。
+    // 卡住 6 秒就出手拉 Aerial，间隔 6 秒重试，整体从约 50 秒压到 20 秒上下。
+    private static final long STUCK_MS = 6000L;                       // 连续停留 6 秒即认为卡住
+    private static final long HOME_COOLDOWN_MS = 6000L;              // 两次拉回间隔
+    private static final int MAX_BOOT_HOME = 3;                       // 最多试 3 次，防死循环
+    private static final String AERIAL_ACTIVITY = "app.orchard.tv.MainActivity";
 
     private final Handler handler = new Handler();
     private String currentFront = "";
@@ -1048,18 +1051,41 @@ public class GateService extends AccessibilityService {
         if (now - lastBootHome < HOME_COOLDOWN_MS) return;   // 两次 HOME 冷却
         if (bootHomeCount >= MAX_BOOT_HOME) {
             bootHomeDone = true;
-            Log.i(TAG, "开机看护结束：已按 " + bootHomeCount + " 次 HOME 仍未进 Aerial，停止");
+            Log.i(TAG, "开机看护结束：已尝试 " + bootHomeCount + " 次仍未进 Aerial，停止");
             return;
         }
         bootHomeCount++;
         lastBootHome = now;
         stuckSince = now;   // 重新计连续停留，避免每 3 秒狂按
         Log.i(TAG, "开机自愈：卡在小米桌面/信号源界面 " + (dwell / 1000)
-                + "s，按第 " + bootHomeCount + " 次 HOME 回桌面");
+                + "s，第 " + bootHomeCount + " 次拉回 Aerial");
+        // 直接拉起 Aerial，不再按 HOME。
+        // 原因（2026-12-02 查证）：系统的 HOME 默认处理者是小米桌面
+        // com.xiaomi.eetv.home.Launcher，按 HOME 只会回到小米桌面，Aerial 还得
+        // 等它自己浮上来，这就是「开机后停在功放界面很久」的真正原因。
+        if (!startAerial()) {
+            try {
+                performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME);
+            } catch (Throwable t) {
+                Log.e(TAG, "performGlobalAction(HOME) 失败", t);
+            }
+        }
+    }
+
+    /** 直接把 Aerial 桌面拉到前台；成功返回 true。 */
+    private boolean startAerial() {
         try {
-            performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME);
+            Intent it = new Intent(Intent.ACTION_MAIN);
+            it.addCategory(Intent.CATEGORY_LAUNCHER);
+            it.setClassName(PKG_AERIAL, AERIAL_ACTIVITY);
+            it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                    | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
+            startActivity(it);
+            Log.i(TAG, "已直接拉起 Aerial 桌面");
+            return true;
         } catch (Throwable t) {
-            Log.e(TAG, "performGlobalAction(HOME) 失败", t);
+            Log.e(TAG, "直接拉起 Aerial 失败，回退按 HOME", t);
+            return false;
         }
     }
 
@@ -1291,12 +1317,13 @@ public class LockActivity extends Activity {
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(46)));
         root.addView(titleView);
 
+        // 零反馈：这一格不再显示 ●/— 进度，只留一点高度当间距，不占版面。
         displayView = new TextView(this);
         displayView.setTextColor(TXT);
         displayView.setTextSize(42);
         displayView.setGravity(Gravity.CENTER);
         displayView.setLayoutParams(new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dp(72)));
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(8)));
         root.addView(displayView);
 
         hintView = new TextView(this);
@@ -1330,6 +1357,10 @@ public class LockActivity extends Activity {
                 btn.setOnClickListener(new View.OnClickListener() {
                     public void onClick(View x) { onKey(vv); }
                 });
+                // 关键：建出来就统一成深色底。之前只在 onFocusChange 里改背景，
+                // 没碰过的键还留着系统默认浅底，看起来就是一片片白块，
+                // 反而把「哪些格子已经走过」暴露出来（2026-12-02 用户指出）。
+                paint(btn, false);
                 btn.setOnFocusChangeListener(new View.OnFocusChangeListener() {
                     public void onFocusChange(View x, boolean f) { paint(btn, f); }
                 });
@@ -1347,6 +1378,15 @@ public class LockActivity extends Activity {
         LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(dp(200), dp(46));
         cp.topMargin = dp(14);
         change.setLayoutParams(cp);
+        // 同样去掉系统浅底和焦点框，否则它也是一块白板
+        GradientDrawable cg = new GradientDrawable();
+        cg.setColor(BG);
+        change.setBackground(cg);
+        change.setStateListAnimator(null);
+        change.setForeground(null);
+        if (android.os.Build.VERSION.SDK_INT >= 26) {
+            change.setDefaultFocusHighlightEnabled(false);
+        }
         change.setOnClickListener(new View.OnClickListener() {
             public void onClick(View x) {
                 mode = MODE_CHANGE_OLD;
@@ -1454,7 +1494,7 @@ public class LockActivity extends Activity {
         switch (mode) {
             case MODE_VERIFY:
                 titleView.setText("请输入开机密码");
-                hint("方向键选数字，确定键输入");
+                hint("");   // 零反馈：不提示操作方式，也不显示输入进度
                 break;
             case MODE_CHANGE_OLD:
                 titleView.setText("修改密码 · 第1步");
@@ -1474,18 +1514,23 @@ public class LockActivity extends Activity {
     }
 
     private void refreshDisplay() {
-        StringBuilder s = new StringBuilder();
-        for (int i = 0; i < PIN_LEN; i++) s.append(i < input.length() ? "●" : "—");
-        displayView.setText(s.toString());
+        // 零反馈：不显示已输入几位，旁边的人看不出输到第几位
+        displayView.setText("");
     }
 
     private void paint(Button b, boolean focused) {
         GradientDrawable g = new GradientDrawable();
         g.setCornerRadius(dp(10));
-        g.setColor(focused ? BTN_FOCUS : BTN_OFF);
-        g.setStroke(dp(3), focused ? 0xFF9FD0FF : 0xFF33456A);
+        // 零反馈：焦点移动不改样式，避免被人看出光标位置
+        g.setColor(BTN_OFF);
+        g.setStroke(dp(3), 0xFF33456A);
         b.setBackground(g);
         b.setTextColor(Color.WHITE);
+        b.setStateListAnimator(null);
+        b.setForeground(null);
+        if (android.os.Build.VERSION.SDK_INT >= 26) {
+            b.setDefaultFocusHighlightEnabled(false);
+        }
     }
 
     @Override

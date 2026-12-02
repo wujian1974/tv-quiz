@@ -35,9 +35,12 @@ public class GateService extends AccessibilityService {
     // 拉到 InputsPlayerActivity 全屏），用户又没主动打开任何应用，就按 HOME 让 Aerial
     // 接管。看片时前台是云视听/BT/直播的包，不等于 PKG_MITV_HOME，永不触发。
     private static final long BOOT_HOME_WINDOW_MS = 6 * 60 * 1000L;  // 仅服务重连后 6 分钟内看护
-    private static final long STUCK_MS = 20000L;                      // 连续停留 20 秒才算卡住
-    private static final long HOME_COOLDOWN_MS = 15000L;             // 两次 HOME 间隔
-    private static final int MAX_BOOT_HOME = 3;                       // 最多按 3 次，防死循环
+    // 2026-12-02 调快：开机时打开（桌面自启）让进程 12 秒就起来，没必要再等 20 秒。
+    // 卡住 6 秒就出手拉 Aerial，间隔 6 秒重试，整体从约 50 秒压到 20 秒上下。
+    private static final long STUCK_MS = 6000L;                       // 连续停留 6 秒即认为卡住
+    private static final long HOME_COOLDOWN_MS = 6000L;              // 两次拉回间隔
+    private static final int MAX_BOOT_HOME = 3;                       // 最多试 3 次，防死循环
+    private static final String AERIAL_ACTIVITY = "app.orchard.tv.MainActivity";
 
     private final Handler handler = new Handler();
     private String currentFront = "";
@@ -336,18 +339,41 @@ public class GateService extends AccessibilityService {
         if (now - lastBootHome < HOME_COOLDOWN_MS) return;   // 两次 HOME 冷却
         if (bootHomeCount >= MAX_BOOT_HOME) {
             bootHomeDone = true;
-            Log.i(TAG, "开机看护结束：已按 " + bootHomeCount + " 次 HOME 仍未进 Aerial，停止");
+            Log.i(TAG, "开机看护结束：已尝试 " + bootHomeCount + " 次仍未进 Aerial，停止");
             return;
         }
         bootHomeCount++;
         lastBootHome = now;
         stuckSince = now;   // 重新计连续停留，避免每 3 秒狂按
         Log.i(TAG, "开机自愈：卡在小米桌面/信号源界面 " + (dwell / 1000)
-                + "s，按第 " + bootHomeCount + " 次 HOME 回桌面");
+                + "s，第 " + bootHomeCount + " 次拉回 Aerial");
+        // 直接拉起 Aerial，不再按 HOME。
+        // 原因（2026-12-02 查证）：系统的 HOME 默认处理者是小米桌面
+        // com.xiaomi.eetv.home.Launcher，按 HOME 只会回到小米桌面，Aerial 还得
+        // 等它自己浮上来，这就是「开机后停在功放界面很久」的真正原因。
+        if (!startAerial()) {
+            try {
+                performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME);
+            } catch (Throwable t) {
+                Log.e(TAG, "performGlobalAction(HOME) 失败", t);
+            }
+        }
+    }
+
+    /** 直接把 Aerial 桌面拉到前台；成功返回 true。 */
+    private boolean startAerial() {
         try {
-            performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME);
+            Intent it = new Intent(Intent.ACTION_MAIN);
+            it.addCategory(Intent.CATEGORY_LAUNCHER);
+            it.setClassName(PKG_AERIAL, AERIAL_ACTIVITY);
+            it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                    | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
+            startActivity(it);
+            Log.i(TAG, "已直接拉起 Aerial 桌面");
+            return true;
         } catch (Throwable t) {
-            Log.e(TAG, "performGlobalAction(HOME) 失败", t);
+            Log.e(TAG, "直接拉起 Aerial 失败，回退按 HOME", t);
+            return false;
         }
     }
 

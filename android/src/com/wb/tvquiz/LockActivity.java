@@ -112,12 +112,13 @@ public class LockActivity extends Activity {
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(46)));
         root.addView(titleView);
 
+        // 零反馈：这一格不再显示 ●/— 进度，只留一点高度当间距，不占版面。
         displayView = new TextView(this);
         displayView.setTextColor(TXT);
         displayView.setTextSize(42);
         displayView.setGravity(Gravity.CENTER);
         displayView.setLayoutParams(new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dp(72)));
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(8)));
         root.addView(displayView);
 
         hintView = new TextView(this);
@@ -151,6 +152,10 @@ public class LockActivity extends Activity {
                 btn.setOnClickListener(new View.OnClickListener() {
                     public void onClick(View x) { onKey(vv); }
                 });
+                // 关键：建出来就统一成深色底。之前只在 onFocusChange 里改背景，
+                // 没碰过的键还留着系统默认浅底，看起来就是一片片白块，
+                // 反而把「哪些格子已经走过」暴露出来（2026-12-02 用户指出）。
+                paint(btn, false);
                 btn.setOnFocusChangeListener(new View.OnFocusChangeListener() {
                     public void onFocusChange(View x, boolean f) { paint(btn, f); }
                 });
@@ -168,6 +173,15 @@ public class LockActivity extends Activity {
         LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(dp(200), dp(46));
         cp.topMargin = dp(14);
         change.setLayoutParams(cp);
+        // 同样去掉系统浅底和焦点框，否则它也是一块白板
+        GradientDrawable cg = new GradientDrawable();
+        cg.setColor(BG);
+        change.setBackground(cg);
+        change.setStateListAnimator(null);
+        change.setForeground(null);
+        if (android.os.Build.VERSION.SDK_INT >= 26) {
+            change.setDefaultFocusHighlightEnabled(false);
+        }
         change.setOnClickListener(new View.OnClickListener() {
             public void onClick(View x) {
                 mode = MODE_CHANGE_OLD;
@@ -275,7 +289,7 @@ public class LockActivity extends Activity {
         switch (mode) {
             case MODE_VERIFY:
                 titleView.setText("请输入开机密码");
-                hint("方向键选数字，确定键输入");
+                hint("");   // 零反馈：不提示操作方式，也不显示输入进度
                 break;
             case MODE_CHANGE_OLD:
                 titleView.setText("修改密码 · 第1步");
@@ -294,19 +308,36 @@ public class LockActivity extends Activity {
         refreshDisplay();
     }
 
+    /**
+     * 零反馈（用户要求，2026-12-02）：不显示已输入几位，也不回显任何字符。
+     * 像 Linux 登录那样盲输——旁边的人看不出输到第几位、按了什么。
+     */
     private void refreshDisplay() {
-        StringBuilder s = new StringBuilder();
-        for (int i = 0; i < PIN_LEN; i++) s.append(i < input.length() ? "●" : "—");
-        displayView.setText(s.toString());
+        displayView.setText("");
     }
 
+    /**
+     * 按键外观固定，焦点移动不改变任何样式。
+     * 原来的高亮会把「光标现在停在第几个键」暴露给旁人，等于泄露输入进度。
+     * 用户明确要求：自己数格子就行，屏幕上不要有任何提示。
+     *
+     * 另外必须关掉三样系统自带效果，否则焦点一变屏幕上还是有痕迹：
+     * 1. setDefaultFocusHighlightEnabled(false) —— Android 8+ 的默认焦点白框
+     * 2. setStateListAnimator(null) —— 按下时的缩放/阴影动画
+     * 3. setForeground(null) —— 部分主题会在这里画 ripple
+     */
     private void paint(Button b, boolean focused) {
         GradientDrawable g = new GradientDrawable();
         g.setCornerRadius(dp(10));
-        g.setColor(focused ? BTN_FOCUS : BTN_OFF);
-        g.setStroke(dp(3), focused ? 0xFF9FD0FF : 0xFF33456A);
+        g.setColor(BTN_OFF);
+        g.setStroke(dp(3), 0xFF33456A);
         b.setBackground(g);
         b.setTextColor(Color.WHITE);
+        b.setStateListAnimator(null);
+        b.setForeground(null);
+        if (android.os.Build.VERSION.SDK_INT >= 26) {
+            b.setDefaultFocusHighlightEnabled(false);
+        }
     }
 
     @Override
