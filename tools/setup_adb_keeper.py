@@ -42,6 +42,25 @@ def sh(cmd, timeout=40):
     return d.shell(cmd, timeout)
 
 
+A11Y = "com.wb.tvquiz/.GateService"
+
+
+def ensure_a11y():
+    """重装 APK 会把无障碍授权清掉（2026-12-02 实测：重装后 GateService
+    从 enabled_accessibility_services 里消失，门禁整个不工作、既不弹密码也不
+    弹题）。这里在安装后把 GateService 重新追加回启用列表，保留用户已有的
+    其它无障碍服务，并把总开关打开。"""
+    cur = sh("settings get secure enabled_accessibility_services").strip()
+    parts = [p for p in cur.split(":") if p]
+    if A11Y not in parts:
+        parts.append(A11Y)
+    new = ":".join(parts)
+    if new != cur:
+        sh("settings put secure enabled_accessibility_services '%s'" % new)
+    sh("settings put secure accessibility_enabled 1")
+    return cur, new
+
+
 def main():
     report = {"time": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
               "package": PKG, "apk": str(APK)}
@@ -76,7 +95,19 @@ def main():
     report["perm_dump"] = perm.strip()[:300]
     granted = "granted=true" in perm
 
-    print("=== 4. 自检广播（不改状态，只验证权限与接收器）===")
+    print("=== 4. 重新启用门禁无障碍服务（重装会清掉授权）===")
+    cur_a11y, new_a11y = ensure_a11y()
+    print("before =", cur_a11y or "(空)")
+    print("after  =", new_a11y)
+    time.sleep(2.0)
+    a11y_dump = sh("dumpsys accessibility | grep -i 错题")
+    a11y_ok = "capabilities=1" in a11y_dump
+    print("门禁服务状态 =", a11y_dump.strip()[:200] or "(未绑定)")
+    report["a11y_before"] = cur_a11y
+    report["a11y_after"] = new_a11y
+    report["a11y_cap"] = a11y_dump.strip()[:200]
+
+    print("=== 5. 自检广播（不改状态，只验证权限与接收器）===")
     sh("logcat -c")
     bcast = sh("am broadcast -a com.wb.tvquiz.ADB_SELFTEST -n " + RECV + " -f 32")
     print("broadcast =", bcast.strip()[:300])
@@ -99,17 +130,19 @@ def main():
         "receiver_ok": receiver_ok,
         "selftest_ok": selftest_ok,
         "granted": granted,
+        "a11y_ok": a11y_ok,
         "adb_enabled_after": adb_now,
-        "verdict": "READY" if (selftest_ok and granted) else "CHECK",
+        "verdict": "READY" if (selftest_ok and granted and a11y_ok) else "CHECK",
     })
     REPORT.write_text(json.dumps(report, ensure_ascii=False, indent=1),
                       encoding="utf-8")
     print("=" * 60)
     print("接收器能收到广播 =", receiver_ok)
     print("应用有权限写系统设置 =", selftest_ok)
+    print("门禁无障碍服务已绑定且能读窗口 =", a11y_ok)
     print("adb_enabled 当前值 =", adb_now)
     print("结论 =", report["verdict"], "| 报告:", REPORT)
-    return 0 if selftest_ok and granted else 4
+    return 0 if (selftest_ok and granted and a11y_ok) else 4
 
 
 if __name__ == "__main__":

@@ -230,15 +230,21 @@ def ensure_gate_accessibility():
 
 
 def wake_keeper():
-    """唤醒电视端 APK，让它排好 20/60/120/180 秒的 ADB 自检闹钟。
+    """唤醒电视端 APK，让它排好 ADB 自检闹钟（保活）。
 
     实测：电视重启后 ADB 会先恢复约一分钟，随后又被关掉。只要守护在这段
     窗口里连上过一次，就发这条广播把闹钟排好；之后即使端口被关，应用也会
     自己把 adb_enabled 写回 1，5555 自动回来，闸门不会长期失效。
     -f 32 = FLAG_INCLUDE_STOPPED_PACKAGES，应用刚装完处于 stopped 也能唤醒。
+
+    注意：这里必须用 ADB_KEEP，不能用 ADB_BOOTTEST。
+    2026-12-02 实测：ADB_BOOTTEST 在 AdbKeeper 里被当成「模拟开机」，每次
+    保活都会重新上锁并弹密码页，结果守护每 10 分钟就把用户正在看的画面盖住
+    一次。ADB_KEEP 只做 checkAndFix + 续命闹钟，不碰密码锁。真正的开机上锁
+    由 BOOT_COMPLETED / QUICKBOOT 广播负责，不靠守护模拟。
     """
     try:
-        shell("am broadcast -a com.wb.tvquiz.ADB_BOOTTEST -n "
+        shell("am broadcast -a com.wb.tvquiz.ADB_KEEP -n "
               "com.wb.tvquiz/.AdbKeeper -f 32", timeout=15)
     except Exception:  # noqa: BLE001
         pass

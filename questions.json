@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "generated_at": "2026-11-16 20:11:58",
+  "generated_at": "2026-12-01 21:29:00",
   "source": "错题库卡片 + 教材补充题",
   "rules": {
     "choice": "全部题目为四选一，电视端用方向键移焦点、确定键作答",
@@ -8,18 +8,18 @@
     "no_image": "绝不使用 archive/ 原卷照片：上面有孩子作答和老师红笔勾叉，等于泄答案",
     "audit": "每题 opt_from 记录干扰项来源；open_ended=true 的题答案是参考例文，非唯一解",
     "pick": "抽题按间隔重复：出错多的、久没见的优先，不按「待重做」筛（本库几乎全是重做过）",
-    "textbook": "补充题出自 ima 知识库五年级上册教材，按 config.json 的 textbook_units 限定已学范围；语文1-4单元、数学1-4单元、英语Unit1-3"
+    "textbook": "补充题出自 ima 知识库五年级上册教材（语文统编版/数学人教版/英语人教PEP版），按 config.json 的 textbook_units 限定已学范围；语文1-4单元+阅读理解、数学1-4单元+第6单元多边形面积、英语Unit1-5"
   },
   "stats": {
-    "cards_total": 28,
-    "questions": 97,
+    "cards_total": 40,
+    "questions": 123,
     "original": 3,
-    "converted": 22,
-    "math": 35,
-    "chinese": 42,
-    "english": 20,
-    "card_questions": 25,
-    "textbook": 72,
+    "converted": 34,
+    "math": 44,
+    "chinese": 54,
+    "english": 25,
+    "card_questions": 37,
+    "textbook": 86,
     "excluded": 3,
     "textbook_skipped": 0
   },
@@ -583,6 +583,273 @@
       ],
       "source": "语文五上《2026-2027学年度五年级上册语文第二单元作业设计》 第4页 四、阅读 第9题《中国刺绣》 第(5)小题",
       "open_ended": true
+    },
+    {
+      "id": "20261123-chinese-001",
+      "subject": "语文",
+      "type": "choice4",
+      "level": "converted",
+      "enabled": true,
+      "stem": "左权家书写「儿已非昔日少年，倘有不测，百死无悔」。从「百死无悔」体会到什么？",
+      "options": [
+        "战士为国抗战、把生死置之度外的决心",
+        "战士后悔参军、想早点回家",
+        "战士觉得打仗很好玩",
+        "战士在抱怨伙食太差"
+      ],
+      "answer_index": 0,
+      "explain": "「百死无悔」是说纵有生命危险也不后悔，体现战士为国抗战、视死如归的决心。",
+      "opt_from": "干扰项都是对「百死无悔」的曲解，与家书语境相反",
+      "tags": [
+        "阅读理解-体会情感",
+        "结合资料谈感受"
+      ],
+      "source": "抗日战争家书阅读（练习册第43页 第3题）"
+    },
+    {
+      "id": "20261123-chinese-002",
+      "subject": "语文",
+      "type": "choice4",
+      "level": "converted",
+      "enabled": true,
+      "stem": "梁启超《忧国与爱国》说「既欲哭之，又欲歌之」。其中「哭」和「歌」分别指什么？",
+      "options": [
+        "哭=忧国，歌=爱国",
+        "哭=伤心，歌=高兴",
+        "哭=失败，歌=成功",
+        "哭=想念家人，歌=赞美风景"
+      ],
+      "answer_index": 0,
+      "explain": "原文「吾愈益忧之，则愈益爱之」，哭是为国忧患而哭，歌是为国可爱而歌。",
+      "opt_from": "干扰项是按字面把「哭」「歌」理解成普通情绪，脱离了爱国主题",
+      "tags": [
+        "联系上下文理解词语",
+        "体会作者情感"
+      ],
+      "source": "阅读综合训练《忧国与爱国（节选）》第1题"
+    },
+    {
+      "id": "20261123-chinese-003",
+      "subject": "语文",
+      "type": "choice4",
+      "level": "converted",
+      "enabled": true,
+      "stem": "陆游《病起书怀》「位卑未敢忘忧国」的上一句语境中，他身处逆境仍怎样？（填原句）",
+      "options": [
+        "位卑未敢忘忧国",
+        "王师北定中原日",
+        "我劝天公重抖擞",
+        "死去元知万事空"
+      ],
+      "answer_index": 0,
+      "explain": "陆游52岁被免官、病20多天仍写「位卑未敢忘忧国」，意为地位低微也不敢忘忧国。",
+      "opt_from": "其余三项都是本册学过的真实诗句，考查能否对上「病起书怀」这一语境",
+      "tags": [
+        "古诗文默写",
+        "原句填空"
+      ],
+      "source": "阅读综合训练《病起书怀（节选）》第2题"
+    },
+    {
+      "id": "20261123-chinese-004",
+      "subject": "语文",
+      "type": "choice4",
+      "level": "converted",
+      "enabled": true,
+      "stem": "补全四字词语：金（　）辉煌、（　）珑剔透、举世（　）（　）。正确的一组是？",
+      "options": [
+        "金碧辉煌、玲珑剔透、举世闻名",
+        "金璧辉煌、玲珑剔透、举世闻眠",
+        "金碧辉皇、玲笼剔透、举世闻名",
+        "金壁辉煌、玲珑剔透、举世文名"
+      ],
+      "answer_index": 0,
+      "explain": "正确写法：金碧辉煌、玲珑剔透、举世闻名。孩子把「闻名」写成「闻眠」。",
+      "opt_from": "干扰项都是同音或形近错字，取自孩子作业里的真实错处",
+      "tags": [
+        "成语积累",
+        "字词记错"
+      ],
+      "source": "《圆明园的毁灭》「日积月累」四字词语"
+    },
+    {
+      "id": "20261123-chinese-005",
+      "subject": "语文",
+      "type": "choice4",
+      "level": "converted",
+      "enabled": true,
+      "stem": "圆明园、长春园、绮春园的示意图表示「众星拱月」。其中「月」和「星」分别指什么？",
+      "options": [
+        "月=圆明园，星=周围的小园",
+        "月=周围的小园，星=圆明园",
+        "月=月亮，星=天上的星星",
+        "月=长春园，星=圆明园"
+      ],
+      "answer_index": 0,
+      "explain": "「月」指圆明园，「星」指环绕它的小园，「拱」是围绕、环抱的意思。",
+      "opt_from": "干扰项把月星颠倒、或按字面理解成天体，都是常见错答",
+      "tags": [
+        "联系上下文理解词语",
+        "造句"
+      ],
+      "source": "《圆明园的毁灭》第2(4)题 众星拱月"
+    },
+    {
+      "id": "20261123-chinese-006",
+      "subject": "语文",
+      "type": "choice4",
+      "level": "converted",
+      "enabled": true,
+      "stem": "「圆明园的毁灭是中国文化史上不可估量的损失」中，两个「不可估量」强调什么？",
+      "options": [
+        "损失大到无法计算，表达痛惜与愤怒",
+        "损失很小，可以慢慢弥补",
+        "作者记不清损失有多少",
+        "圆明园本来就不值钱"
+      ],
+      "answer_index": 0,
+      "explain": "「估量」是估计、衡量；两个「不可估量」强调损失极其惨重，表达痛惜、愤怒和谴责。",
+      "opt_from": "干扰项都与原句情感相反或把「不可估量」理解成「不知道」",
+      "tags": [
+        "理解词语",
+        "体会句子含义",
+        "体会作者情感"
+      ],
+      "source": "《圆明园的毁灭》第3题 品读句子"
+    },
+    {
+      "id": "20261123-chinese-007",
+      "subject": "语文",
+      "type": "choice4",
+      "level": "converted",
+      "enabled": true,
+      "stem": "结合梁启超「愈益忧之，则愈益爱之」和陆游「位卑未敢忘忧国」，「忧国」与「爱国」是什么关系？",
+      "options": [
+        "密不可分，爱得深才忧得切",
+        "互不相干，是两回事",
+        "忧国就等于不爱国家",
+        "只有身居高位才需要忧国"
+      ],
+      "answer_index": 0,
+      "explain": "两位作者都因爱得深才忧得切：越爱国越为国家的处境担忧，忧国与爱国密不可分。",
+      "opt_from": "干扰项都是对两则材料关系的错误概括，尤其末项是和「位卑未敢」直接冲突的",
+      "tags": [
+        "阅读理解-问答",
+        "结合资料谈感受"
+      ],
+      "source": "阅读综合训练第4题 「忧国」与「爱国」"
+    },
+    {
+      "id": "20261123-chinese-008",
+      "subject": "语文",
+      "type": "choice4",
+      "level": "converted",
+      "enabled": true,
+      "stem": "看拼音写词语：圆明园是世界园林的 guī bǎo，建筑 hóng wěi，英法联军纵火 xiāo huǐ zuì zhèng。正确写法是？",
+      "options": [
+        "瑰宝、宏伟、销毁、罪证",
+        "瑰宝、宏伟、消毁、罪证",
+        "贵宝、宏伟、销毁、罪征",
+        "瑰宝、洪伟、销毁、罪证"
+      ],
+      "answer_index": 0,
+      "explain": "正确：瑰宝、宏伟、销毁、罪证。另有「殿堂」的「殿」笔画多，是这页易错字。",
+      "opt_from": "干扰项都是同音错字，对应孩子看拼音写词语时的常见错误",
+      "tags": [
+        "看拼音写词语",
+        "生字书写"
+      ],
+      "source": "《圆明园的毁灭》第2(1)题 看拼音写词语"
+    },
+    {
+      "id": "20261123-math-001",
+      "subject": "数学",
+      "type": "choice4",
+      "level": "converted",
+      "enabled": true,
+      "stem": "把平行四边形沿高剪开、平移拼成长方形。平行四边形的面积公式用字母怎么表示？",
+      "options": [
+        "S=a×h",
+        "S=a+h",
+        "S=a×h÷2",
+        "S=a×2+h"
+      ],
+      "answer_index": 0,
+      "explain": "平行四边形面积=底×高，用字母表示 S=a×h=ah。转化成长方形后长是底、宽是高。",
+      "opt_from": "a+h 是周长思路的一部分，a×h÷2 是三角形面积，都是混淆公式的典型错答",
+      "tags": [
+        "平行四边形的面积",
+        "用字母表示数"
+      ],
+      "source": "第3课时 探索平行四边形的面积（练习页）"
+    },
+    {
+      "id": "20261123-math-002",
+      "subject": "数学",
+      "type": "choice4",
+      "level": "converted",
+      "enabled": true,
+      "stem": "一块平行四边形木板，底1.56m、高1.2m，每平方米80元。买这块木板要花多少钱？",
+      "options": [
+        "149.76元",
+        "1.872元",
+        "187.2元",
+        "14.976元"
+      ],
+      "answer_index": 0,
+      "explain": "先求面积 1.56×1.2=1.872（m²），再算钱 1.872×80=149.76（元）。",
+      "opt_from": "1.872是面积没乘单价；187.2、14.976 是小数点位置算错的常见结果",
+      "tags": [
+        "小数乘小数",
+        "小数乘法的应用",
+        "平行四边形面积应用"
+      ],
+      "source": "第3课时 探索平行四边形的面积 第4题"
+    },
+    {
+      "id": "20261123-math-003",
+      "subject": "数学",
+      "type": "choice4",
+      "level": "converted",
+      "enabled": true,
+      "stem": "平行四边形空地底16m，中间小路宽1m、面积12m²，其余种草坪。草坪面积是多少？",
+      "options": [
+        "180m²",
+        "192m²",
+        "204m²",
+        "12m²"
+      ],
+      "answer_index": 0,
+      "explain": "小路长=12÷1=12m，即平行四边形的高。草坪面积=16×12-12=180m²，也就是(16-1)×12=180m²。",
+      "opt_from": "192 是忘了减小路；204 是把小路加成两条；12 是把小路面积当成草坪",
+      "tags": [
+        "平行四边形面积应用",
+        "小数乘法的应用",
+        "组合图形面积"
+      ],
+      "source": "第3课时 探索平行四边形的面积 第6题（应用提升练）"
+    },
+    {
+      "id": "20261123-math-004",
+      "subject": "数学",
+      "type": "choice4",
+      "level": "converted",
+      "enabled": true,
+      "stem": "平行四边形广场面积288m²，把底和高都扩大到原来的2倍，扩建后面积是多少？",
+      "options": [
+        "1152m²",
+        "576m²",
+        "864m²",
+        "2304m²"
+      ],
+      "answer_index": 0,
+      "explain": "底和高都扩大2倍，面积扩大2×2=4倍，288×4=1152m²。",
+      "opt_from": "576 是只按扩大2倍算；864 按扩大3倍；2304 按扩大8倍，都是倍数关系搞错",
+      "tags": [
+        "面积的变化",
+        "平行四边形面积"
+      ],
+      "source": "第3课时 探索平行四边形的面积 第7题（提升点3）"
     },
     {
       "id": "RD5A-CH-R01",
@@ -1333,6 +1600,101 @@
       "source": "ima 知识库 · 五年级（上）语文一课一练学习单（前7页）.pdf"
     },
     {
+      "id": "TB5A-CH2-001",
+      "subject": "语文",
+      "type": "choice4",
+      "level": "textbook",
+      "enabled": true,
+      "stem": "《圆明园的毁灭》题目写「毁灭」，却用大量篇幅写昔日辉煌，这样写的好处是什么？",
+      "options": [
+        "用辉煌与毁灭的强烈对比，激起痛惜与愤慨",
+        "只是为了介绍园林建筑有多漂亮",
+        "说明作者更喜欢写风景",
+        "把文章内容写得更长"
+      ],
+      "answer_index": 0,
+      "explain": "写昔日辉煌越具体，越显出毁灭的损失之大，反差激起读者的痛惜和对侵略者的愤慨。",
+      "opt_from": "其余三项都把这种对比写法理解成单纯的描写或凑字数",
+      "unit": "五上语文第4单元",
+      "tags": [
+        "课文理解",
+        "写法",
+        "第四单元"
+      ],
+      "source": "ima 知识库 · 【38】五年级上册语文1-8单元单元知识点归纳梳理.pdf"
+    },
+    {
+      "id": "TB5A-CH2-002",
+      "subject": "语文",
+      "type": "choice4",
+      "level": "textbook",
+      "enabled": true,
+      "stem": "《少年中国说》里「少年智则国智，少年富则国富」运用了什么修辞？",
+      "options": [
+        "排比",
+        "比喻",
+        "设问",
+        "反问"
+      ],
+      "answer_index": 0,
+      "explain": "「少年…则国…」一连串结构相同的句子构成排比，增强气势，强调少年与国家的关系。",
+      "opt_from": "比喻、设问、反问都是小学常见修辞，但这句没有本体喻体、也不是问答",
+      "unit": "五上语文第4单元",
+      "tags": [
+        "修辞",
+        "排比",
+        "第四单元"
+      ],
+      "source": "ima 知识库 · 【38】五年级上册语文1-8单元单元知识点归纳梳理.pdf"
+    },
+    {
+      "id": "TB5A-CH2-003",
+      "subject": "语文",
+      "type": "choice4",
+      "level": "textbook",
+      "enabled": true,
+      "stem": "学习本单元「结合资料，体会课文表达的思想感情」，读《圆明园的毁灭》时应结合哪类资料？",
+      "options": [
+        "圆明园昔日盛景和英法联军劫掠烧毁的史实",
+        "作者小时候的生活趣事",
+        "当地的天气预报",
+        "同学的名字和座位表"
+      ],
+      "answer_index": 0,
+      "explain": "结合圆明园的辉煌与被毁史实，才能真切体会作者的痛惜、愤怒和爱国之情。",
+      "opt_from": "其余三项与本课情感无关，是明显的干扰",
+      "unit": "五上语文第4单元",
+      "tags": [
+        "语文要素",
+        "结合资料",
+        "第四单元"
+      ],
+      "source": "ima 知识库 · 【45】五年级上册语文全册重要知识点汇总.pdf"
+    },
+    {
+      "id": "TB5A-CH2-004",
+      "subject": "语文",
+      "type": "choice4",
+      "level": "textbook",
+      "enabled": true,
+      "stem": "「故今日之责任，不在他人，而全在我少年」出自哪篇课文？",
+      "options": [
+        "《少年中国说》",
+        "《圆明园的毁灭》",
+        "《示儿》",
+        "《白鹭》"
+      ],
+      "answer_index": 0,
+      "explain": "出自梁启超《少年中国说》节选，强调建设少年中国的责任在少年一代。",
+      "opt_from": "其余三项都是本册真实课文名，但不是这句话的出处",
+      "unit": "五上语文第4单元",
+      "tags": [
+        "课文理解",
+        "第四单元"
+      ],
+      "source": "ima 知识库 · 【38】五年级上册语文1-8单元单元知识点归纳梳理.pdf"
+    },
+    {
       "id": "TB5A-EN-001",
       "subject": "英语",
       "type": "choice4",
@@ -1793,6 +2155,121 @@
       "source": "ima 知识库 · 【2025秋新版】五年级上册英语重点句型及语法.pdf"
     },
     {
+      "id": "TB5A-EN2-001",
+      "subject": "英语",
+      "type": "choice4",
+      "level": "textbook",
+      "enabled": true,
+      "stem": "—What can you do? 合适的回答是？",
+      "options": [
+        "I can sing English songs.",
+        "I like apples.",
+        "It's Monday.",
+        "Yes, I am."
+      ],
+      "answer_index": 0,
+      "explain": "What can you do? 问会做什么，用 I can + 动词短语回答。",
+      "opt_from": "干扰项分别答成喜好、星期、一般疑问句，都是答非所问",
+      "unit": "五上英语Unit4-5",
+      "tags": [
+        "Unit4",
+        "句型"
+      ],
+      "source": "ima 知识库 · 【2025秋新版】五年级英语上册 1-6各单元重点知识+语法.pdf"
+    },
+    {
+      "id": "TB5A-EN2-002",
+      "subject": "英语",
+      "type": "choice4",
+      "level": "textbook",
+      "enabled": true,
+      "stem": "「跳舞」是哪个单词或短语？",
+      "options": [
+        "dance",
+        "draw",
+        "drink",
+        "dress"
+      ],
+      "answer_index": 0,
+      "explain": "dance 跳舞，是 Unit4 的动词；draw 画画、drink 喝、dress 连衣裙。",
+      "opt_from": "干扰项都是 d 开头的真实单词，考查词义辨析",
+      "unit": "五上英语Unit4-5",
+      "tags": [
+        "Unit4",
+        "单词"
+      ],
+      "source": "ima 知识库 · 【2025秋新版】【五年级上册英语】期中复习知识点归纳.pdf"
+    },
+    {
+      "id": "TB5A-EN2-003",
+      "subject": "英语",
+      "type": "choice4",
+      "level": "textbook",
+      "enabled": true,
+      "stem": "—Can you play basketball? 正确的否定回答是？",
+      "options": [
+        "No, I can't.",
+        "No, I don't.",
+        "No, I am not.",
+        "Yes, I can't."
+      ],
+      "answer_index": 0,
+      "explain": "Can you...? 用 can 提问就用 can 回答：No, I can't.",
+      "opt_from": "干扰项是 don't、am not 用错助动词，以及肯定否定混搭",
+      "unit": "五上英语Unit4-5",
+      "tags": [
+        "Unit4",
+        "句型"
+      ],
+      "source": "ima 知识库 · 【2025秋新版】五年级上册英语重点句型及语法.pdf"
+    },
+    {
+      "id": "TB5A-EN2-004",
+      "subject": "英语",
+      "type": "choice4",
+      "level": "textbook",
+      "enabled": true,
+      "stem": "There ___ a big bed in my room. 填哪个？",
+      "options": [
+        "is",
+        "are",
+        "am",
+        "be"
+      ],
+      "answer_index": 0,
+      "explain": "There be 句型看后面的名词：a big bed 是单数，用 is。",
+      "opt_from": "干扰项是 be 动词其他形式，考查 there be 的单复数一致",
+      "unit": "五上英语Unit4-5",
+      "tags": [
+        "Unit5",
+        "there be"
+      ],
+      "source": "ima 知识库 · 【2025秋新版】五年级英语上册 1-6各单元重点知识+语法.pdf"
+    },
+    {
+      "id": "TB5A-EN2-005",
+      "subject": "英语",
+      "type": "choice4",
+      "level": "textbook",
+      "enabled": true,
+      "stem": "There ___ two photos on the wall. 填哪个？",
+      "options": [
+        "are",
+        "is",
+        "am",
+        "be"
+      ],
+      "answer_index": 0,
+      "explain": "two photos 是复数，There be 句型用 are。",
+      "opt_from": "干扰项是 be 动词其他形式，与上题形成单复数对比",
+      "unit": "五上英语Unit4-5",
+      "tags": [
+        "Unit5",
+        "there be"
+      ],
+      "source": "ima 知识库 · 【2025秋新版】五年级英语上册 1-6各单元重点知识+语法.pdf"
+    },
+    {
       "id": "TB5A-MA-001",
       "subject": "数学",
       "type": "choice4",
@@ -2242,6 +2719,124 @@
         "分段计费"
       ],
       "source": "ima 知识库 · 【34】五年级上册数学期中期末常考应用题专项练习题.pdf"
+    },
+    {
+      "id": "TB5A-MA2-001",
+      "subject": "数学",
+      "type": "choice4",
+      "level": "textbook",
+      "enabled": true,
+      "stem": "三角形的面积公式，用字母表示正确的是？",
+      "options": [
+        "S=a×h÷2",
+        "S=a×h",
+        "S=(a+b)×h÷2",
+        "S=a×h×2"
+      ],
+      "answer_index": 0,
+      "explain": "三角形面积=底×高÷2，即 S=ah÷2。两个完全一样的三角形能拼成一个平行四边形。",
+      "opt_from": "S=ah 是平行四边形面积，S=(a+b)h÷2 是梯形面积，S=ah×2 是把除以2写成乘2",
+      "unit": "五上数学第6单元",
+      "tags": [
+        "多边形面积",
+        "三角形",
+        "公式"
+      ],
+      "source": "ima 知识库 · 【2025秋新版】五年级上册数学公式大全.pdf"
+    },
+    {
+      "id": "TB5A-MA2-002",
+      "subject": "数学",
+      "type": "choice4",
+      "level": "textbook",
+      "enabled": true,
+      "stem": "梯形上底3m、下底5m、高4m，面积是多少？",
+      "options": [
+        "16m²",
+        "32m²",
+        "12m²",
+        "20m²"
+      ],
+      "answer_index": 0,
+      "explain": "梯形面积=(上底+下底)×高÷2=(3+5)×4÷2=16m²。",
+      "opt_from": "32 是忘了除以2；12、20 是把上下底或高代错的常见错解",
+      "unit": "五上数学第6单元",
+      "tags": [
+        "多边形面积",
+        "梯形",
+        "计算"
+      ],
+      "source": "ima 知识库 · 五下数学【多边形公式汇总】.pdf"
+    },
+    {
+      "id": "TB5A-MA2-003",
+      "subject": "数学",
+      "type": "choice4",
+      "level": "textbook",
+      "enabled": true,
+      "stem": "一个三角形与一个平行四边形等底等高，三角形面积是12cm²，平行四边形面积是多少？",
+      "options": [
+        "24cm²",
+        "12cm²",
+        "6cm²",
+        "36cm²"
+      ],
+      "answer_index": 0,
+      "explain": "等底等高时平行四边形面积是三角形的2倍，12×2=24cm²。",
+      "opt_from": "12 是误以为相等；6 是把三角形再减半；36 是误算成3倍",
+      "unit": "五上数学第6单元",
+      "tags": [
+        "多边形面积",
+        "等底等高",
+        "倍数关系"
+      ],
+      "source": "ima 知识库 · 【2025秋新版】五年级上册数学公式大全.pdf"
+    },
+    {
+      "id": "TB5A-MA2-004",
+      "subject": "数学",
+      "type": "choice4",
+      "level": "textbook",
+      "enabled": true,
+      "stem": "三角形底8cm、高5cm，与它面积相等的平行四边形底10cm，高是多少？",
+      "options": [
+        "2cm",
+        "4cm",
+        "20cm",
+        "2.5cm"
+      ],
+      "answer_index": 0,
+      "explain": "三角形面积=8×5÷2=20cm²；平行四边形高=面积÷底=20÷10=2cm。",
+      "opt_from": "4 是用20÷5；20 是当成面积；2.5 是把三角形面积算成25",
+      "unit": "五上数学第6单元",
+      "tags": [
+        "多边形面积",
+        "等积变形"
+      ],
+      "source": "ima 知识库 · 【2025秋新版】五年级上册数学公式大全.pdf"
+    },
+    {
+      "id": "TB5A-MA2-005",
+      "subject": "数学",
+      "type": "choice4",
+      "level": "textbook",
+      "enabled": true,
+      "stem": "一个直角三角形的两条直角边分别是6cm和8cm，它的面积是多少？",
+      "options": [
+        "24cm²",
+        "48cm²",
+        "14cm²",
+        "20cm²"
+      ],
+      "answer_index": 0,
+      "explain": "两条直角边互为底和高，面积=6×8÷2=24cm²。",
+      "opt_from": "48 是忘了除以2；14 是把两边相加；20 是代错数字",
+      "unit": "五上数学第6单元",
+      "tags": [
+        "多边形面积",
+        "直角三角形"
+      ],
+      "source": "ima 知识库 · 【2025秋新版】五年级上册数学公式大全.pdf"
     }
   ],
   "excluded": [

@@ -21,6 +21,10 @@ public class AdbKeeper extends BroadcastReceiver {
     private static final String TAG = "TVQuizAdb";
     public static final String ACTION_KEEP = "com.wb.tvquiz.ADB_KEEP";
     public static final String ACTION_SELFTEST = "com.wb.tvquiz.ADB_SELFTEST";
+    public static final String ACTION_PW_RESET = "com.wb.tvquiz.PW_RESET";
+    // 开机/亮屏就上锁并弹密码页：不等无障碍服务绑定（那段窗口是小朋友抢跑的空档）。
+    // 静态注册的 BOOT_COMPLETED / SCREEN_ON 广播比服务绑定早，先把密码页盖上去。
+    private static final long PW_REMIND_MS = 1500L;
     // 小米私有全局键「直接播放信号源」(One Touch Play)：外接设备(HDMI 功放)一通电/有信号，
     // 电视就自动切到那个 HDMI 口。开机时系统会把它写回 1，导致画面卡在 HDMI 输入源界面、
     // 把 Aerial 桌面顶掉。这里在电视端开机阶段就锁成 0，不依赖电脑守护(开机断线期它瞎着)。
@@ -35,6 +39,26 @@ public class AdbKeeper extends BroadcastReceiver {
         // 覆盖开机初期系统可能把设置清掉的窗口。
         ensureGateAccessibility(c);
         ensureAutoSwitchOff(c);   // 锁住「直接播放信号源」为 0，防开机切到 HDMI 界面
+
+        // ADB 忘记密码时重置：am broadcast -a com.wb.tvquiz.PW_RESET --es pw 1234
+        if (ACTION_PW_RESET.equals(act)) {
+            String np = i == null ? null : i.getStringExtra("pw");
+            if (np != null && np.length() == 4) {
+                c.getSharedPreferences(LockActivity.PREFS, Context.MODE_PRIVATE)
+                        .edit().putString(LockActivity.KEY_PW, np).apply();
+                log(c, "密码已通过 ADB 重置为 " + np);
+            } else {
+                log(c, "PW_RESET 忽略：pw 必须是 4 位");
+            }
+            return;
+        }
+        // 延时闹钟到点：把密码页弹到前台（开机抢跑防线的最后一步）。
+        if (ACTION_KEEP.equals(act) && i != null && i.getBooleanExtra("show_lock", false)) {
+            log(c, "延时到点：弹开机密码页");
+            checkAndFix(c, "show-lock");
+            try { LockActivity.show(c, "boot"); } catch (Throwable e) { log(c, "show lock FAILED: " + e); }
+            return;
+        }
         if (ACTION_SELFTEST.equals(act)) {
             selftest(c);
         } else {
@@ -44,8 +68,11 @@ public class AdbKeeper extends BroadcastReceiver {
                 || "android.intent.action.QUICKBOOT_POWERON".equals(act)
                 || "com.miui.intent.action.BOOT_COMPLETED".equals(act)
                 || "android.intent.action.MY_PACKAGE_REPLACED".equals(act)
-                || "com.wb.tvquiz.ADB_BOOTTEST".equals(act);
+                || "com.wb.tvquiz.ADB_BOOTTEST".equals(act)
+                || Intent.ACTION_SCREEN_ON.equals(act);
         if (boot) {
+            // 开机/唤醒第一时间上锁并弹密码页——比无障碍服务绑定早，堵住小朋友抢跑窗口。
+            lockAndShow(c, act);
             // 实测：开机初期 adbd 会起来约一分钟，随后又被停掉。分多次补写覆盖这个窗口。
             schedule(c, 20);
             schedule(c, 60);
@@ -135,6 +162,54 @@ public class AdbKeeper extends BroadcastReceiver {
             log(c, "auto_switch 锁回 0 | before=" + cur + " after=" + after);
         } catch (Throwable e) {
             log(c, "ensureAutoSwitchOff FAILED: " + e);
+        }
+    }
+
+    /**
+     * 开机/唤醒时给云视听上密码锁，并第一时间把密码页盖到前台。
+     * 开机广播必定重新上锁；普通亮屏(SCREEN_ON)距上次锁超过 30 分钟才重锁，
+     * 避免白天频繁亮屏反复弹密码。GateService 的 onServiceConnected 也会上锁，
+     * 这里是「更早的一道」——静态广播比无障碍服务绑定快，专门堵抢跑窗口。
+     */
+    private static void lockAndShow(Context c, String act) {
+        try {
+            android.content.SharedPreferences sp =
+                    c.getSharedPreferences(LockActivity.PREFS, Context.MODE_PRIVATE);
+            long now = System.currentTimeMillis();
+            long last = sp.getLong("pw_last_lock_ms", 0L);
+            boolean byBoot = Intent.ACTION_BOOT_COMPLETED.equals(act)
+                    || "android.intent.action.QUICKBOOT_POWERON".equals(act)
+                    || "com.miui.intent.action.BOOT_COMPLETED".equals(act)
+                    || "android.intent.action.MY_PACKAGE_REPLACED".equals(act)
+                    || "com.wb.tvquiz.ADB_BOOTTEST".equals(act);
+            boolean stale = (now - last) >= 30L * 60 * 1000L;   // 30 分钟
+            if (byBoot || last == 0L || stale) {
+                sp.edit().putBoolean(LockActivity.KEY_UNLOCKED, false)
+                        .putLong("pw_last_lock_ms", now).apply();
+                log(c, "开机/唤醒上锁：" + act + "（byBoot=" + byBoot + " stale=" + stale + "）");
+                // 静默延迟一点弹，避免和桌面启动/Aerial 接管打架；密码页会盖在最上层。
+                scheduleLockShow(c);
+            }
+        } catch (Throwable e) {
+            log(c, "lockAndShow FAILED: " + e);
+        }
+    }
+
+    /** 延迟约 3 秒弹密码页，给桌面/Aerial 一点启动时间，但仍远早于服务绑定完成。 */
+    private static void scheduleLockShow(Context c) {
+        try {
+            AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
+            Intent it = new Intent(ACTION_KEEP).setPackage(c.getPackageName());
+            it.putExtra("show_lock", true);
+            int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+            if (Build.VERSION.SDK_INT >= 23) flags |= PendingIntent.FLAG_IMMUTABLE;
+            PendingIntent pi = PendingIntent.getBroadcast(c, 999, it, flags);
+            long at = SystemClock.elapsedRealtime() + 3000L;
+            if (Build.VERSION.SDK_INT >= 23) am.setExactAndAllowWhileIdle(
+                    AlarmManager.ELAPSED_REALTIME_WAKEUP, at, pi);
+            else am.setExact(AlarmManager.ELAPSED_REALTIME_WAKEUP, at, pi);
+        } catch (Throwable e) {
+            log(c, "scheduleLockShow FAILED: " + e);
         }
     }
 

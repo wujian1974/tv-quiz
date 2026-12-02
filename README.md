@@ -40,7 +40,7 @@ flowchart LR
 | `tools/tv_quiz_daemon.py` | **核心**：电脑端常驻守护，前台检测、闸门、计时、抽题、续播、断线告警 |
 | `tools/build_tv_apk.py` | 不用 Gradle 的 APK 构建链：`aapt2 → javac → d8 → zipalign → apksigner` |
 | `tools/setup_toolchain.py` | 自动下载 adb / JDK 17 / Android SDK build-tools 34 到 `toolchain/` |
-| `tools/setup_adb_keeper.py` | 安装 APK、授予 `WRITE_SECURE_SETTINGS`、唤醒自恢复 |
+| `tools/setup_adb_keeper.py` | 安装 APK、授予 `WRITE_SECURE_SETTINGS`、**重新启用门禁无障碍服务**、唤醒自恢复（重装后必跑） |
 | `tools/build_questions.py` | 把错题卡 + 教材题合并成 `questions.json` |
 | `tools/check_adb.py`、`watch_reboot.py`、`test_adb_selfheal.py` | ADB 状态自检、重启监视、自愈实验 |
 | `tools/cec_diag.py`、`watch_cec_boot.py` | HDMI-CEC 只读诊断、真实开机验收 |
@@ -79,7 +79,11 @@ python tools/verify_toolchain.py          # 可选：构建一个最小 APK 验�
 
 # 3. 构建并安装电视端 APK
 python tools/build_tv_apk.py              # 产物 apk/tvquiz.apk
-python tools/setup_adb_keeper.py          # 安装 + 授权 + 唤醒自恢复
+python tools/setup_adb_keeper.py          # 安装 + 授权 + 重新启用无障碍 + 自检
+
+# ⚠️ 不要只跑 adb install -r：覆盖安装会清掉无障碍授权，门禁会整个失效。
+# 每次重装都必须用 setup_adb_keeper.py，它会自动把 GateService 写回启用列表。
+# 自检输出里「门禁无障碍服务已绑定且能读窗口 = True」才算装好。
 
 # 4. 电视上用「沙发管家」等把「错题小测」设为开机自启动
 
@@ -147,6 +151,21 @@ python tools/tv_quiz_daemon.py
 实测把 `adb_enabled` 写成 0 后约 18 秒自动恢复；一次完整重启中，端口在 +42 秒恢复、+61 秒被系统关掉、+110 秒自行回来，此后连续在线。2026-11-13 另一次开机中 5555 一直拒绝连接，靠 6095 拉起应用后 3 秒恢复。
 
 `tools/watch_reboot.py --settle 180` 可以复现并监视整个过程；`tools/test_adb_selfheal.py --alarms-only` 是无风险的闹钟自检；`tools/cec_diag.py` 只读诊断电视的 HDMI-CEC / 输入源状态。
+
+---
+
+## 开机密码锁（进云视听先输密码）
+
+可选功能：开机/唤醒后进云视听小电视，先要输 4 位密码，输对了**再答一道进门题**才放行（双门槛）。只锁云视听，BT/直播/Aerial 桌面不受影响。默认密码 `1234`，装好后请在密码页点「修改密码」改掉。
+
+- **防抢跑**：`AdbKeeper` 静态注册开机/`SCREEN_ON` 广播，开机第一时间上锁并延时约 3 秒把密码页盖到最上层——比无障碍服务绑定早。`GateService` 连上后持续复查 `pw_unlocked`，没解锁就把密码页反复盖回云视听前面（按 BACK 关掉也会再弹）。每次开机/唤醒重置锁。
+- **重连不误清**：`GateService` 用开机时长（`SystemClock.elapsedRealtime()`）区分「真重启」和「服务被系统回收后重连」，只有计数归零才清空 `pw_unlocked`/`gate_ok`。否则用户刚输完密码、服务恰好重连，会被又弹回密码页来回打转（2026-12-02 实测踩过）。
+- **状态**：密码明文存 `gate_state` 的 `pw_plain`，解锁态 `pw_unlocked`；改密码在密码页内完成（输当前密码→新密码两遍）。
+- **忘记密码**：`adb shell am broadcast -a com.wb.tvquiz.PW_RESET --es pw 1234 -f 32` 重置。
+- **局限**：Android 普通应用无法保证开机第一微秒绝对打不开云视听（无障碍服务绑定需要系统时间），但把窗口压到几秒，且抢先打开也会被立刻盖住。
+- **重装必跑装机脚本**：覆盖安装会清掉无障碍授权（门禁全部失效），必须用 `tools/setup_adb_keeper.py`，不要单独 `adb install -r`。
+
+装机与验收步骤见 `开机密码锁_装机验收清单.md`。
 
 ---
 

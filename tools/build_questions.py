@@ -182,7 +182,7 @@ def main():
             "no_image": "绝不使用 archive/ 原卷照片：上面有孩子作答和老师红笔勾叉，等于泄答案",
             "audit": "每题 opt_from 记录干扰项来源；open_ended=true 的题答案是参考例文，非唯一解",
             "pick": "抽题按间隔重复：出错多的、久没见的优先，不按「待重做」筛（本库几乎全是重做过）",
-            "textbook": "补充题出自 ima 知识库五年级上册教材，按 config.json 的 textbook_units 限定已学范围；语文1-4单元、数学1-4单元、英语Unit1-3",
+            "textbook": "补充题出自 ima 知识库五年级上册教材（语文统编版/数学人教版/英语人教PEP版），按 config.json 的 textbook_units 限定已学范围；语文1-4单元+阅读理解、数学1-4单元+第6单元多边形面积、英语Unit1-5",
         },
         "stats": {
             "cards_total": len(cards),

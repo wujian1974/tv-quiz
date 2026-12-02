@@ -43,6 +43,7 @@ public class GateService extends AccessibilityService {
     private String currentFront = "";
     private long lastSeenBili = 0L;
     private long lastPopup = 0L;
+    private long lastLockPopup = 0L;   // 密码页冷却，避免每 tick 重启密码页
     private boolean quizOnScreen = false;
     private int ticks = 0;
     // 开机自愈状态
@@ -78,15 +79,31 @@ public class GateService extends AccessibilityService {
         // 导致系统判定 capabilities=0、getRootInActiveWindow() 永远返回 null。
         Log.i(TAG, "GateService connected (主动轮询版), watching " + PKG_BILI);
 
-        // 关键修复：服务每次 connected（开机/待机唤醒后都会重新连接）时，清掉上一次
-        // 会话遗留的门禁状态。否则昨晚答完题 gate_ok=true 会跨夜保留，今早开机进
-        // 云视听被当成「已答过」直接放行——正是用户反馈的开机后不弹题。开机就是新
-        // 的一次观看，必须重新答进门题。
-        getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                .edit().putBoolean("gate_ok", false).apply();
+        // 刷新会话状态。这里必须区分「真开机/唤醒」和「服务被系统回收后重连」：
+        // 2026-12-02 实测踩过坑——服务在用户刚输完密码、刚答完题时重连，旧代码
+        // 无条件把 pw_unlocked/gate_ok 清成 false，结果人刚过闸又被弹回密码页，
+        // 来回打转。判断依据用开机时长(uptime)：真关机再开 uptime 归零，而服务
+        // 重连时 uptime 仍是大数。深度待机小米电视 uptime 不归零，那种唤醒由
+        // AdbKeeper 的 SCREEN_ON 上锁负责，不归这里管。
+        SharedPreferences sp0 = getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        long uptime = android.os.SystemClock.elapsedRealtime();
+        long lastUptime = sp0.getLong("gate_last_uptime", -1L);
+        // 只有「uptime 比上次记录还小」才断定重启过（计数器归零重来）。
+        // 不能再用「uptime < 10 分钟」这种粗判：那会把刚开机 10 分钟内一次正常的
+        // 服务重连误当成新开机，又把用户刚输对的密码清掉。
+        boolean realBoot = lastUptime < 0L || uptime < lastUptime;
+        sp0.edit().putLong("gate_last_uptime", uptime).apply();
+        if (realBoot) {
+            sp0.edit().putBoolean("gate_ok", false)
+                    .putBoolean("pw_unlocked", false).apply();   // 开机/唤醒后密码锁重新上锁
+            Log.i(TAG, "检测到真开机（uptime=" + (uptime / 1000) + "s），已清空跨会话门禁状态");
+        } else {
+            Log.i(TAG, "服务重连（uptime=" + (uptime / 1000) + "s），保留当前门禁/密码状态");
+        }
         currentFront = "";        // 重置前台标记，让下次进入云视听能触发 onEnterBili
         lastSeenBili = 0L;
         lastPopup = 0L;
+        lastLockPopup = 0L;
         quizOnScreen = false;
         // 开机自愈窗口从服务重连这一刻算起（小米电视深度待机 uptime 不归零，
         // 每次 connected 就是一次新会话/唤醒，正是要重新看护的时机）。
@@ -168,14 +185,29 @@ public class GateService extends AccessibilityService {
         maybeGoHome(front, now);
 
         if (PKG_BILI.equals(front)) {
+            SharedPreferences sp = getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+
+            // 第一道门：开机密码锁。本次会话没输对密码就先弹密码页盖住云视听，
+            // 不走进门题/计时题。密码页是本应用(PKG_SELF)在前台，会走上面的 self
+            // 分支提前 return，所以这里只在「云视听真正在前台」时反复压制——
+            // 小朋友按 BACK 关掉密码页，下一 tick 又会把密码页盖回来。
+            if (!sp.getBoolean("pw_unlocked", false)) {
+                if (!PKG_BILI.equals(currentFront)) {
+                    Log.i(TAG, "enter Bili but locked -> password gate");
+                }
+                currentFront = PKG_BILI;
+                lastSeenBili = now;
+                popupLock();
+                return;
+            }
+
             if (!PKG_BILI.equals(currentFront)) {
-                Log.i(TAG, "enter Bili");
+                Log.i(TAG, "enter Bili (password ok)");
                 onEnterBili();
             }
             currentFront = PKG_BILI;
             lastSeenBili = now;
 
-            SharedPreferences sp = getSharedPreferences(PREFS, Context.MODE_PRIVATE);
             if (sp.getBoolean("gate_ok", false)) {
                 long last = sp.getLong("last_quiz_ms", 0L);
                 if (last > 0L && now - last >= INTERVAL_MS && now - lastPopup >= 10000L) {
@@ -294,6 +326,35 @@ public class GateService extends AccessibilityService {
         getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                 .edit().putBoolean("gate_ok", false).apply();
         Log.i(TAG, "离开云视听，进门标记已清除");
+    }
+
+    /** 密码锁：把密码页盖到云视听前面（未解锁时反复压制，直到输对）。 */
+    private void popupLock() {
+        long now = System.currentTimeMillis();
+        if (now - lastLockPopup < 1500L) return;   // 1.5 秒冷却，避免反复拉起
+        lastLockPopup = now;
+        quizOnScreen = true;
+        try {
+            Intent it = new Intent(this, LockActivity.class);
+            it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                    | Intent.FLAG_ACTIVITY_CLEAR_TOP
+                    | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            it.putExtra("reason", "gate");
+            startActivity(it);
+            Log.i(TAG, "已弹密码页（云视听未解锁）");
+        } catch (Throwable t) {
+            Log.e(TAG, "弹密码页失败", t);
+            quizOnScreen = false;
+        }
+    }
+
+    /** 密码输对后由 LockActivity 调用：重置前台标记，让进门题能接着弹。 */
+    public static void notifyPasswordOk(Context c) {
+        if (sInstance != null) {
+            sInstance.currentFront = "";
+            sInstance.quizOnScreen = false;
+            Log.i(TAG, "密码已通过，下一 tick 将触发进门题");
+        }
     }
 
     /** 弹题：把答题页盖到前台。gate=true 进门题，false 计时题。 */

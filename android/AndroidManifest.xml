@@ -17,11 +17,16 @@
         <category android:name="android.intent.category.LAUNCHER" />
       </intent-filter>
     </activity>
+    <activity android:name=".LockActivity" android:exported="false"
+        android:configChanges="keyboard|keyboardHidden|navigation"
+        android:showWhenLocked="true" android:turnScreenOn="true" />
     <service android:name=".GateService" android:exported="true"
         android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
       <intent-filter>
         <action android:name="android.accessibilityservice.AccessibilityService" />
       </intent-filter>
+      <meta-data android:name="android.accessibilityservice"
+          android:resource="@xml/accessibility_service_config" />
     </service>
     <receiver android:name=".AdbKeeper" android:exported="true" android:enabled="true">
       <intent-filter>
@@ -29,9 +34,11 @@
         <action android:name="android.intent.action.QUICKBOOT_POWERON" />
         <action android:name="com.miui.intent.action.BOOT_COMPLETED" />
         <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+        <action android:name="android.intent.action.SCREEN_ON" />
         <action android:name="com.wb.tvquiz.ADB_KEEP" />
         <action android:name="com.wb.tvquiz.ADB_SELFTEST" />
         <action android:name="com.wb.tvquiz.ADB_BOOTTEST" />
+        <action android:name="com.wb.tvquiz.PW_RESET" />
       </intent-filter>
     </receiver>
   </application>

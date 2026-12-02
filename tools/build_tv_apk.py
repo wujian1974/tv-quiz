@@ -52,6 +52,9 @@ MANIFEST = '''<?xml version="1.0" encoding="utf-8"?>
         <category android:name="android.intent.category.LAUNCHER" />
       </intent-filter>
     </activity>
+    <activity android:name=".LockActivity" android:exported="false"
+        android:configChanges="keyboard|keyboardHidden|navigation"
+        android:showWhenLocked="true" android:turnScreenOn="true" />
     <service android:name=".GateService" android:exported="true"
         android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
       <intent-filter>
@@ -66,9 +69,11 @@ MANIFEST = '''<?xml version="1.0" encoding="utf-8"?>
         <action android:name="android.intent.action.QUICKBOOT_POWERON" />
         <action android:name="com.miui.intent.action.BOOT_COMPLETED" />
         <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+        <action android:name="android.intent.action.SCREEN_ON" />
         <action android:name="com.wb.tvquiz.ADB_KEEP" />
         <action android:name="com.wb.tvquiz.ADB_SELFTEST" />
         <action android:name="com.wb.tvquiz.ADB_BOOTTEST" />
+        <action android:name="com.wb.tvquiz.PW_RESET" />
       </intent-filter>
     </receiver>
   </application>
@@ -109,6 +114,10 @@ public class AdbKeeper extends BroadcastReceiver {
     private static final String TAG = "TVQuizAdb";
     public static final String ACTION_KEEP = "com.wb.tvquiz.ADB_KEEP";
     public static final String ACTION_SELFTEST = "com.wb.tvquiz.ADB_SELFTEST";
+    public static final String ACTION_PW_RESET = "com.wb.tvquiz.PW_RESET";
+    // 开机/亮屏就上锁并弹密码页：不等无障碍服务绑定（那段窗口是小朋友抢跑的空档）。
+    // 静态注册的 BOOT_COMPLETED / SCREEN_ON 广播比服务绑定早，先把密码页盖上去。
+    private static final long PW_REMIND_MS = 1500L;
     // 小米私有全局键「直接播放信号源」(One Touch Play)：外接设备(HDMI 功放)一通电/有信号，
     // 电视就自动切到那个 HDMI 口。开机时系统会把它写回 1，导致画面卡在 HDMI 输入源界面、
     // 把 Aerial 桌面顶掉。这里在电视端开机阶段就锁成 0，不依赖电脑守护(开机断线期它瞎着)。
@@ -123,6 +132,26 @@ public class AdbKeeper extends BroadcastReceiver {
         // 覆盖开机初期系统可能把设置清掉的窗口。
         ensureGateAccessibility(c);
         ensureAutoSwitchOff(c);   // 锁住「直接播放信号源」为 0，防开机切到 HDMI 界面
+
+        // ADB 忘记密码时重置：am broadcast -a com.wb.tvquiz.PW_RESET --es pw 1234
+        if (ACTION_PW_RESET.equals(act)) {
+            String np = i == null ? null : i.getStringExtra("pw");
+            if (np != null && np.length() == 4) {
+                c.getSharedPreferences(LockActivity.PREFS, Context.MODE_PRIVATE)
+                        .edit().putString(LockActivity.KEY_PW, np).apply();
+                log(c, "密码已通过 ADB 重置为 " + np);
+            } else {
+                log(c, "PW_RESET 忽略：pw 必须是 4 位");
+            }
+            return;
+        }
+        // 延时闹钟到点：把密码页弹到前台（开机抢跑防线的最后一步）。
+        if (ACTION_KEEP.equals(act) && i != null && i.getBooleanExtra("show_lock", false)) {
+            log(c, "延时到点：弹开机密码页");
+            checkAndFix(c, "show-lock");
+            try { LockActivity.show(c, "boot"); } catch (Throwable e) { log(c, "show lock FAILED: " + e); }
+            return;
+        }
         if (ACTION_SELFTEST.equals(act)) {
             selftest(c);
         } else {
@@ -132,8 +161,11 @@ public class AdbKeeper extends BroadcastReceiver {
                 || "android.intent.action.QUICKBOOT_POWERON".equals(act)
                 || "com.miui.intent.action.BOOT_COMPLETED".equals(act)
                 || "android.intent.action.MY_PACKAGE_REPLACED".equals(act)
-                || "com.wb.tvquiz.ADB_BOOTTEST".equals(act);
+                || "com.wb.tvquiz.ADB_BOOTTEST".equals(act)
+                || Intent.ACTION_SCREEN_ON.equals(act);
         if (boot) {
+            // 开机/唤醒第一时间上锁并弹密码页——比无障碍服务绑定早，堵住小朋友抢跑窗口。
+            lockAndShow(c, act);
             // 实测：开机初期 adbd 会起来约一分钟，随后又被停掉。分多次补写覆盖这个窗口。
             schedule(c, 20);
             schedule(c, 60);
@@ -223,6 +255,54 @@ public class AdbKeeper extends BroadcastReceiver {
             log(c, "auto_switch 锁回 0 | before=" + cur + " after=" + after);
         } catch (Throwable e) {
             log(c, "ensureAutoSwitchOff FAILED: " + e);
+        }
+    }
+
+    /**
+     * 开机/唤醒时给云视听上密码锁，并第一时间把密码页盖到前台。
+     * 开机广播必定重新上锁；普通亮屏(SCREEN_ON)距上次锁超过 30 分钟才重锁，
+     * 避免白天频繁亮屏反复弹密码。GateService 的 onServiceConnected 也会上锁，
+     * 这里是「更早的一道」——静态广播比无障碍服务绑定快，专门堵抢跑窗口。
+     */
+    private static void lockAndShow(Context c, String act) {
+        try {
+            android.content.SharedPreferences sp =
+                    c.getSharedPreferences(LockActivity.PREFS, Context.MODE_PRIVATE);
+            long now = System.currentTimeMillis();
+            long last = sp.getLong("pw_last_lock_ms", 0L);
+            boolean byBoot = Intent.ACTION_BOOT_COMPLETED.equals(act)
+                    || "android.intent.action.QUICKBOOT_POWERON".equals(act)
+                    || "com.miui.intent.action.BOOT_COMPLETED".equals(act)
+                    || "android.intent.action.MY_PACKAGE_REPLACED".equals(act)
+                    || "com.wb.tvquiz.ADB_BOOTTEST".equals(act);
+            boolean stale = (now - last) >= 30L * 60 * 1000L;   // 30 分钟
+            if (byBoot || last == 0L || stale) {
+                sp.edit().putBoolean(LockActivity.KEY_UNLOCKED, false)
+                        .putLong("pw_last_lock_ms", now).apply();
+                log(c, "开机/唤醒上锁：" + act + "（byBoot=" + byBoot + " stale=" + stale + "）");
+                // 静默延迟一点弹，避免和桌面启动/Aerial 接管打架；密码页会盖在最上层。
+                scheduleLockShow(c);
+            }
+        } catch (Throwable e) {
+            log(c, "lockAndShow FAILED: " + e);
+        }
+    }
+
+    /** 延迟约 3 秒弹密码页，给桌面/Aerial 一点启动时间，但仍远早于服务绑定完成。 */
+    private static void scheduleLockShow(Context c) {
+        try {
+            AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
+            Intent it = new Intent(ACTION_KEEP).setPackage(c.getPackageName());
+            it.putExtra("show_lock", true);
+            int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+            if (Build.VERSION.SDK_INT >= 23) flags |= PendingIntent.FLAG_IMMUTABLE;
+            PendingIntent pi = PendingIntent.getBroadcast(c, 999, it, flags);
+            long at = SystemClock.elapsedRealtime() + 3000L;
+            if (Build.VERSION.SDK_INT >= 23) am.setExactAndAllowWhileIdle(
+                    AlarmManager.ELAPSED_REALTIME_WAKEUP, at, pi);
+            else am.setExact(AlarmManager.ELAPSED_REALTIME_WAKEUP, at, pi);
+        } catch (Throwable e) {
+            log(c, "scheduleLockShow FAILED: " + e);
         }
     }
 
@@ -638,6 +718,7 @@ public class GateService extends AccessibilityService {
     private String currentFront = "";
     private long lastSeenBili = 0L;
     private long lastPopup = 0L;
+    private long lastLockPopup = 0L;   // 密码页冷却，避免每 tick 重启密码页
     private boolean quizOnScreen = false;
     private int ticks = 0;
     // 开机自愈状态
@@ -673,15 +754,31 @@ public class GateService extends AccessibilityService {
         // 导致系统判定 capabilities=0、getRootInActiveWindow() 永远返回 null。
         Log.i(TAG, "GateService connected (主动轮询版), watching " + PKG_BILI);
 
-        // 关键修复：服务每次 connected（开机/待机唤醒后都会重新连接）时，清掉上一次
-        // 会话遗留的门禁状态。否则昨晚答完题 gate_ok=true 会跨夜保留，今早开机进
-        // 云视听被当成「已答过」直接放行——正是用户反馈的开机后不弹题。开机就是新
-        // 的一次观看，必须重新答进门题。
-        getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                .edit().putBoolean("gate_ok", false).apply();
+        // 刷新会话状态。这里必须区分「真开机/唤醒」和「服务被系统回收后重连」：
+        // 2026-12-02 实测踩过坑——服务在用户刚输完密码、刚答完题时重连，旧代码
+        // 无条件把 pw_unlocked/gate_ok 清成 false，结果人刚过闸又被弹回密码页，
+        // 来回打转。判断依据用开机时长(uptime)：真关机再开 uptime 归零，而服务
+        // 重连时 uptime 仍是大数。深度待机小米电视 uptime 不归零，那种唤醒由
+        // AdbKeeper 的 SCREEN_ON 上锁负责，不归这里管。
+        SharedPreferences sp0 = getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        long uptime = android.os.SystemClock.elapsedRealtime();
+        long lastUptime = sp0.getLong("gate_last_uptime", -1L);
+        // 只有「uptime 比上次记录还小」才断定重启过（计数器归零重来）。
+        // 不能再用「uptime < 10 分钟」这种粗判：那会把刚开机 10 分钟内一次正常的
+        // 服务重连误当成新开机，又把用户刚输对的密码清掉。
+        boolean realBoot = lastUptime < 0L || uptime < lastUptime;
+        sp0.edit().putLong("gate_last_uptime", uptime).apply();
+        if (realBoot) {
+            sp0.edit().putBoolean("gate_ok", false)
+                    .putBoolean("pw_unlocked", false).apply();   // 开机/唤醒后密码锁重新上锁
+            Log.i(TAG, "检测到真开机（uptime=" + (uptime / 1000) + "s），已清空跨会话门禁状态");
+        } else {
+            Log.i(TAG, "服务重连（uptime=" + (uptime / 1000) + "s），保留当前门禁/密码状态");
+        }
         currentFront = "";        // 重置前台标记，让下次进入云视听能触发 onEnterBili
         lastSeenBili = 0L;
         lastPopup = 0L;
+        lastLockPopup = 0L;
         quizOnScreen = false;
         // 开机自愈窗口从服务重连这一刻算起（小米电视深度待机 uptime 不归零，
         // 每次 connected 就是一次新会话/唤醒，正是要重新看护的时机）。
@@ -693,7 +790,6 @@ public class GateService extends AccessibilityService {
         otherFront = "";
         otherFrontTicks = 0;
         awaySince = 0L;
-        Log.i(TAG, "已清除跨会话门禁状态，下次进云视听需重新答进门题");
         Log.i(TAG, "开机回桌面看护窗口开启 " + (BOOT_HOME_WINDOW_MS / 1000) + "s");
 
         handler.post(ticker);
@@ -763,14 +859,29 @@ public class GateService extends AccessibilityService {
         maybeGoHome(front, now);
 
         if (PKG_BILI.equals(front)) {
+            SharedPreferences sp = getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+
+            // 第一道门：开机密码锁。本次会话没输对密码就先弹密码页盖住云视听，
+            // 不走进门题/计时题。密码页是本应用(PKG_SELF)在前台，会走上面的 self
+            // 分支提前 return，所以这里只在「云视听真正在前台」时反复压制——
+            // 小朋友按 BACK 关掉密码页，下一 tick 又会把密码页盖回来。
+            if (!sp.getBoolean("pw_unlocked", false)) {
+                if (!PKG_BILI.equals(currentFront)) {
+                    Log.i(TAG, "enter Bili but locked -> password gate");
+                }
+                currentFront = PKG_BILI;
+                lastSeenBili = now;
+                popupLock();
+                return;
+            }
+
             if (!PKG_BILI.equals(currentFront)) {
-                Log.i(TAG, "enter Bili");
+                Log.i(TAG, "enter Bili (password ok)");
                 onEnterBili();
             }
             currentFront = PKG_BILI;
             lastSeenBili = now;
 
-            SharedPreferences sp = getSharedPreferences(PREFS, Context.MODE_PRIVATE);
             if (sp.getBoolean("gate_ok", false)) {
                 long last = sp.getLong("last_quiz_ms", 0L);
                 if (last > 0L && now - last >= INTERVAL_MS && now - lastPopup >= 10000L) {
@@ -891,6 +1002,35 @@ public class GateService extends AccessibilityService {
         Log.i(TAG, "离开云视听，进门标记已清除");
     }
 
+    /** 密码锁：把密码页盖到云视听前面（未解锁时反复压制，直到输对）。 */
+    private void popupLock() {
+        long now = System.currentTimeMillis();
+        if (now - lastLockPopup < 1500L) return;   // 1.5 秒冷却，避免反复拉起
+        lastLockPopup = now;
+        quizOnScreen = true;
+        try {
+            Intent it = new Intent(this, LockActivity.class);
+            it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                    | Intent.FLAG_ACTIVITY_CLEAR_TOP
+                    | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            it.putExtra("reason", "gate");
+            startActivity(it);
+            Log.i(TAG, "已弹密码页（云视听未解锁）");
+        } catch (Throwable t) {
+            Log.e(TAG, "弹密码页失败", t);
+            quizOnScreen = false;
+        }
+    }
+
+    /** 密码输对后由 LockActivity 调用：重置前台标记，让进门题能接着弹。 */
+    public static void notifyPasswordOk(Context c) {
+        if (sInstance != null) {
+            sInstance.currentFront = "";
+            sInstance.quizOnScreen = false;
+            Log.i(TAG, "密码已通过，下一 tick 将触发进门题");
+        }
+    }
+
     /** 弹题：把答题页盖到前台。gate=true 进门题，false 计时题。 */
     private void popup(boolean gate) {
         long now = System.currentTimeMillis();
@@ -955,6 +1095,347 @@ public class GateService extends AccessibilityService {
 }
 '''
 
+LOCKACTIVITY = r'''
+package com.wb.tvquiz;
+
+import android.app.Activity;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
+import android.os.Bundle;
+import android.os.Handler;
+import android.util.Log;
+import android.view.Gravity;
+import android.view.KeyEvent;
+import android.view.View;
+import android.view.Window;
+import android.view.WindowManager;
+import android.widget.Button;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import android.widget.Toast;
+
+/**
+ * 密码锁页：开机/唤醒/进云视听时弹出，输对 4 位密码才放行云视听。
+ * 遥控器方向键在数字键盘移动、确定键输入；也支持遥控器数字键直接输入。
+ * 可在本页修改密码；忘了密码用 ADB 广播 com.wb.tvquiz.PW_RESET 重置。
+ */
+public class LockActivity extends Activity {
+    private static final String TAG = "TVQuizLock";
+    static final String PREFS = "gate_state";
+    static final String KEY_PW = "pw_plain";
+    static final String KEY_UNLOCKED = "pw_unlocked";
+    private static final String DEFAULT_PW = "1234";
+    private static final int PIN_LEN = 4;
+
+    private static final int BG = 0xFF10182A;
+    private static final int BTN_OFF = 0xFF1E2C46;
+    private static final int BTN_FOCUS = 0xFF2D7FF9;
+    private static final int TXT = 0xFFE8EEF8;
+    private static final int TXT_DIM = 0xFF8FA3C2;
+    private static final int RED = 0xFFFF9A8A;
+
+    private static final int MODE_VERIFY = 0;
+    private static final int MODE_CHANGE_OLD = 1;
+    private static final int MODE_CHANGE_NEW = 2;
+    private static final int MODE_CHANGE_CONFIRM = 3;
+
+    private final Handler handler = new Handler();
+    private int mode = MODE_VERIFY;
+    private final StringBuilder input = new StringBuilder();
+    private String newPin = "";
+    private TextView titleView, displayView, hintView;
+    private Button firstBtn;
+
+    /** 当前密码（没设过就用默认值并写入）。 */
+    static String getPin(Context c) {
+        SharedPreferences sp = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        String p = sp.getString(KEY_PW, "");
+        if (p == null || p.length() != PIN_LEN) {
+            p = DEFAULT_PW;
+            sp.edit().putString(KEY_PW, p).apply();
+        }
+        return p;
+    }
+
+    /** 本次会话是否已输对密码。 */
+    static boolean isUnlocked(Context c) {
+        return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getBoolean(KEY_UNLOCKED, false);
+    }
+
+    static void setUnlocked(Context c, boolean v) {
+        c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .edit().putBoolean(KEY_UNLOCKED, v).apply();
+    }
+
+    /** 从任意地方拉起密码页。reason 仅用于日志。 */
+    public static void show(Context c, String reason) {
+        Log.i(TAG, "show lock: " + reason);
+        try {
+            Intent it = new Intent(c, LockActivity.class);
+            it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+            it.putExtra("reason", String.valueOf(reason));
+            c.startActivity(it);
+        } catch (Throwable t) {
+            Log.e(TAG, "show failed", t);
+        }
+    }
+
+    @Override
+    protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        requestWindowFeature(Window.FEATURE_NO_TITLE);
+        getWindow().setFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN,
+                WindowManager.LayoutParams.FLAG_FULLSCREEN);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED
+                | WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON);
+
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(BG);
+        root.setGravity(Gravity.CENTER_HORIZONTAL);
+        root.setPadding(dp(40), dp(22), dp(40), dp(16));
+        setContentView(root, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.MATCH_PARENT));
+
+        titleView = new TextView(this);
+        titleView.setTextColor(TXT);
+        titleView.setTextSize(26);
+        titleView.setGravity(Gravity.CENTER);
+        titleView.setLayoutParams(new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(46)));
+        root.addView(titleView);
+
+        displayView = new TextView(this);
+        displayView.setTextColor(TXT);
+        displayView.setTextSize(42);
+        displayView.setGravity(Gravity.CENTER);
+        displayView.setLayoutParams(new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(72)));
+        root.addView(displayView);
+
+        hintView = new TextView(this);
+        hintView.setTextColor(TXT_DIM);
+        hintView.setTextSize(17);
+        hintView.setGravity(Gravity.CENTER);
+        hintView.setLayoutParams(new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(42)));
+        root.addView(hintView);
+
+        int[][] rows = {{1, 2, 3}, {4, 5, 6}, {7, 8, 9}, {-2, 0, -1}};
+        for (int[] row : rows) {
+            LinearLayout lr = new LinearLayout(this);
+            lr.setOrientation(LinearLayout.HORIZONTAL);
+            lr.setGravity(Gravity.CENTER);
+            lr.setLayoutParams(new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, dp(74)));
+            for (int v : row) {
+                final Button btn = new Button(this);
+                btn.setAllCaps(false);
+                btn.setTextColor(Color.WHITE);
+                btn.setTextSize(24);
+                btn.setFocusable(true);
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(150), dp(64));
+                lp.leftMargin = dp(8);
+                lp.rightMargin = dp(8);
+                if (v >= 0) btn.setText(String.valueOf(v));
+                else if (v == -1) btn.setText("确认");
+                else btn.setText("删除");
+                final int vv = v;
+                btn.setOnClickListener(new View.OnClickListener() {
+                    public void onClick(View x) { onKey(vv); }
+                });
+                btn.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+                    public void onFocusChange(View x, boolean f) { paint(btn, f); }
+                });
+                lr.addView(btn, lp);
+                if (v == 1) firstBtn = btn;
+            }
+            root.addView(lr);
+        }
+
+        Button change = new Button(this);
+        change.setText("修改密码");
+        change.setAllCaps(false);
+        change.setTextColor(TXT_DIM);
+        change.setTextSize(16);
+        LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(dp(200), dp(46));
+        cp.topMargin = dp(14);
+        change.setLayoutParams(cp);
+        change.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View x) {
+                mode = MODE_CHANGE_OLD;
+                resetInput();
+                refresh();
+            }
+        });
+        root.addView(change);
+
+        refresh();
+        if (firstBtn != null) firstBtn.requestFocus();
+    }
+
+    private void onKey(int v) {
+        if (v == -2) {            // 删除
+            if (input.length() > 0) {
+                input.deleteCharAt(input.length() - 1);
+                refreshDisplay();
+            }
+            return;
+        }
+        if (v == -1) {            // 确认
+            if (input.length() == PIN_LEN) onPinComplete(input.toString());
+            else hint("请输入 4 位密码");
+            return;
+        }
+        if (v >= 0 && v <= 9 && input.length() < PIN_LEN) {
+            input.append((char) ('0' + v));
+            refreshDisplay();
+            if (input.length() == PIN_LEN) onPinComplete(input.toString());
+        }
+    }
+
+    private void onPinComplete(String pin) {
+        SharedPreferences sp = getSharedPreferences(PREFS, MODE_PRIVATE);
+        switch (mode) {
+            case MODE_VERIFY:
+                if (pin.equals(getPin(this))) {
+                    setUnlocked(this, true);
+                    try { GateService.notifyPasswordOk(this); } catch (Throwable ignored) {}
+                    hint("密码正确，请稍候…");
+                    Toast.makeText(this, "密码正确，接着答进门题", Toast.LENGTH_SHORT).show();
+                    handler.postDelayed(new Runnable() {
+                        public void run() { finish(); }
+                    }, 800);
+                } else {
+                    bad("密码错误，请重试");
+                }
+                break;
+            case MODE_CHANGE_OLD:
+                if (pin.equals(getPin(this))) {
+                    mode = MODE_CHANGE_NEW;
+                    newPin = "";
+                    resetInput();
+                    refresh();
+                } else {
+                    bad("当前密码错误");
+                }
+                break;
+            case MODE_CHANGE_NEW:
+                newPin = pin;
+                mode = MODE_CHANGE_CONFIRM;
+                resetInput();
+                refresh();
+                break;
+            case MODE_CHANGE_CONFIRM:
+                if (pin.equals(newPin)) {
+                    sp.edit().putString(KEY_PW, newPin).apply();
+                    setUnlocked(this, true);
+                    mode = MODE_VERIFY;
+                    newPin = "";
+                    resetInput();
+                    refresh();
+                    hint("密码已修改");
+                    Toast.makeText(this, "密码已修改", Toast.LENGTH_SHORT).show();
+                } else {
+                    mode = MODE_CHANGE_NEW;
+                    newPin = "";
+                    resetInput();
+                    refresh();
+                    bad("两次不一致，重新输入新密码");
+                }
+                break;
+        }
+    }
+
+    private void resetInput() { input.setLength(0); }
+
+    private void hint(String s) {
+        hintView.setText(s);
+        hintView.setTextColor(TXT_DIM);
+    }
+
+    private void bad(String s) {
+        resetInput();
+        hintView.setText(s);
+        hintView.setTextColor(RED);
+        Toast.makeText(this, s, Toast.LENGTH_SHORT).show();
+        handler.postDelayed(new Runnable() {
+            public void run() { refresh(); }
+        }, 1500);
+    }
+
+    private void refresh() {
+        switch (mode) {
+            case MODE_VERIFY:
+                titleView.setText("请输入开机密码");
+                hint("方向键选数字，确定键输入");
+                break;
+            case MODE_CHANGE_OLD:
+                titleView.setText("修改密码 · 第1步");
+                hint("请输入当前密码");
+                break;
+            case MODE_CHANGE_NEW:
+                titleView.setText("修改密码 · 第2步");
+                hint("请输入 4 位新密码");
+                break;
+            case MODE_CHANGE_CONFIRM:
+                titleView.setText("修改密码 · 第3步");
+                hint("请再输一次新密码");
+                break;
+        }
+        hintView.setTextColor(TXT_DIM);
+        refreshDisplay();
+    }
+
+    private void refreshDisplay() {
+        StringBuilder s = new StringBuilder();
+        for (int i = 0; i < PIN_LEN; i++) s.append(i < input.length() ? "●" : "—");
+        displayView.setText(s.toString());
+    }
+
+    private void paint(Button b, boolean focused) {
+        GradientDrawable g = new GradientDrawable();
+        g.setCornerRadius(dp(10));
+        g.setColor(focused ? BTN_FOCUS : BTN_OFF);
+        g.setStroke(dp(3), focused ? 0xFF9FD0FF : 0xFF33456A);
+        b.setBackground(g);
+        b.setTextColor(Color.WHITE);
+    }
+
+    @Override
+    public boolean onKeyDown(int code, KeyEvent e) {
+        if (code >= KeyEvent.KEYCODE_0 && code <= KeyEvent.KEYCODE_9) {
+            onKey(code - KeyEvent.KEYCODE_0);
+            return true;
+        }
+        if (code == KeyEvent.KEYCODE_DEL) {
+            onKey(-2);
+            return true;
+        }
+        if (code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER
+                || code == KeyEvent.KEYCODE_NUMPAD_ENTER) {
+            onKey(-1);
+            return true;
+        }
+        if (code == KeyEvent.KEYCODE_BACK) {
+            // 只锁云视听：允许退出去用其它应用；未解锁进云视听会被门禁盖回密码页
+            finish();
+            return true;
+        }
+        return super.onKeyDown(code, e);
+    }
+
+    private int dp(float v) {
+        return (int) (v * getResources().getDisplayMetrics().density + 0.5f);
+    }
+}
+'''
+
 
 def run(args):
     print("  $", " ".join(str(a) for a in args[:3]), "...", flush=True)
@@ -1000,6 +1481,7 @@ def main():
     (src / "QuizActivity.java").write_text(ACTIVITY, encoding="utf-8")
     (src / "AdbKeeper.java").write_text(ADBKEEPER, encoding="utf-8")
     (src / "GateService.java").write_text(GATESERVICE, encoding="utf-8")
+    (src / "LockActivity.java").write_text(LOCKACTIVITY, encoding="utf-8")
     # 无障碍服务静态配置（canRetrieveWindowContent=true 才能读前台窗口）
     xmlres = W / "res" / "xml"
     xmlres.mkdir(parents=True, exist_ok=True)
@@ -1024,7 +1506,7 @@ def main():
          "-source", "8", "-target", "8", "-Xlint:-options",
          "-classpath", str(ANDROID_JAR), "-d", str(cls),
          str(src / "QuizActivity.java"), str(src / "AdbKeeper.java"),
-         str(src / "GateService.java")])
+         str(src / "GateService.java"), str(src / "LockActivity.java")])
 
     print("[3/8] jar")
     run([str(JDK / "bin" / "jar.exe"), "cf", str(W / "classes.jar"),
